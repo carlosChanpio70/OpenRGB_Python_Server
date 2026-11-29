@@ -91,12 +91,8 @@ def color_selector():
     red.set_hex("#ff0000")
     
     today = datetime.date.today()
-    months = []
-    for month in range(1, 13):
-        months.append(datetime.date(month=month, day=today.day, year=today.year))
-    
     global colors
-    if today in months[10:12]:
+    if today.month in (11, 12):
         colors = [red, yellow]
     else:
         colors = [purple, white]
