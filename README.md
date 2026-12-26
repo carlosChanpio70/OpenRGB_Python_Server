@@ -13,7 +13,7 @@ Despite the repository name, this project does not implement its own network or 
 - **Audio-reactive lighting:** Uses Windows audio peak levels to create a volume indicator using RGB LEDs.
 - **Device-specific customization:** Supports custom color corrections and effects for particular devices and LED zones.
 - **Automatic device detection:** Connects to OpenRGB and initializes the detected RGB devices.
-- **Continuous updates:** Refreshes lighting effects at approximately 24 FPS.
+- **Configurable updates:** Refreshes lighting effects at a configurable frame rate.
 
 ## How It Works
 
@@ -35,8 +35,6 @@ Devices are grouped automatically using their OpenRGB device type:
 
 All devices OpenRGB reports as DRAM or motherboard are automatically assigned to
 the corresponding ID, so multiple devices of either type are supported.
-The yellow hue compensation is applied only to zones whose names contain
-`JRAINBOW`.
 
 ### Color Schemes
 
@@ -114,17 +112,26 @@ The batch file launches the application using the Python interpreter inside the 
 
 ## Configuration
 
-Some settings are currently hardcoded in the source code.
+The application creates a `settings.json` file on first launch. It can be edited
+directly or later by a GUI; no GUI is included yet.
 
-The main configuration options are located in `RGB.pyw`:
+- `fps` controls the lighting update frequency.
+- `updates_per_second` derives the gradient duration from `fps`. The average
+  number of frames per transition is `fps // updates_per_second`; each LED
+  receives a randomized duration from one frame below to one frame above that
+  value (with a minimum of one frame).
+- `global_hue_correction` applies hue rotation in degrees to all device zones
+  when set to a number. Device- and zone-specific values override it.
+- `device_hue_corrections` maps device names to hue corrections.
+- `zone_hue_corrections` maps device names to zone-name/correction objects.
+- `jrainbow_hue_correction` preserves the existing default behavior when no
+  global, device, or zone correction is configured: zones containing
+  `JRAINBOW` receive this correction.
 
-- `DeviceType.DRAM` and `DeviceType.MOTHERBOARD`: OpenRGB device type IDs used to select device-specific effects.
-- `color_2_percentage`: Probability of using the secondary color when generating LED patterns.
-- `gradient_min_steps` and `gradient_max_steps`: Control the duration of individual color transitions.
-- `fps`: Controls the lighting update frequency.
-- `color_selector()`: Defines the seasonal color palettes.
-
-Device-specific color corrections and LED zone settings are configured during initialization.
+Hue corrections continue to apply to the secondary palette color, matching the
+existing correction behavior. Setting `global_hue_correction` to `0` disables
+the default JRAINBOW-specific correction and leaves all zones unshifted unless
+overridden.
 
 ## Project Structure
 

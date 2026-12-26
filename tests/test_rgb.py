@@ -192,11 +192,40 @@ class DeviceGroupingTests(unittest.TestCase):
             )
 
         managed_devices.set_volume.assert_called_once_with(ram, 0.5)
+        managed_devices.set_gradient.assert_called_with(ram, 5, 7)
         managed_devices.set_color_final.assert_called_once_with(
             motherboard, "primary", 0
         )
         self.assertEqual(managed_devices.set_gradient.call_count, 3)
         self.assertEqual(managed_devices.apply_final_layer.call_count, 3)
+
+    def test_startup_applies_global_hue_correction_to_every_zone(self):
+        device = SimpleNamespace(
+            type=rgb.DeviceType.GPU,
+            name="GPU model",
+            set_mode=Mock(),
+            zones=[SimpleNamespace(name="RGB"), SimpleNamespace(name="ARGB")],
+        )
+        client = SimpleNamespace(devices=[device])
+        managed_devices = Mock()
+        colors = [
+            SimpleNamespace(get_color=Mock(return_value="primary")),
+            SimpleNamespace(get_color=Mock(return_value="secondary")),
+        ]
+        controller = rgb.RGB(rgb.Settings(global_hue_correction=45.0))
+
+        with patch.object(rgb, "OpenRGBClient", return_value=client), \
+                patch.object(rgb, "Devices", return_value=managed_devices), \
+                patch.object(rgb, "colors", colors, create=True):
+            controller.startup()
+
+        self.assertEqual(
+            managed_devices.set_color_correction.call_args_list,
+            [
+                call(device, zone_index=0, hue_correction=45.0, color_index=2),
+                call(device, zone_index=1, hue_correction=45.0, color_index=2),
+            ],
+        )
 
 
 class MainLoopTests(unittest.TestCase):
@@ -207,7 +236,7 @@ class MainLoopTests(unittest.TestCase):
         managed_devices = Mock()
         volume_monitor = Mock()
         volume_monitor.get_volume.return_value = 0.4
-        controller = rgb.RGB()
+        controller = rgb.RGB(rgb.Settings(fps=60, updates_per_second=4))
         controller.devices_by_id = {
             rgb.DeviceType.DRAM: [ram],
             rgb.DeviceType.GPU: [gpu],
@@ -225,7 +254,7 @@ class MainLoopTests(unittest.TestCase):
             rgb.time, "perf_counter", side_effect=[1.0, 1.0]
         ), patch.object(
             rgb.time, "sleep", side_effect=KeyboardInterrupt
-        ):
+        ) as sleep:
             with self.assertRaises(KeyboardInterrupt):
                 controller.main()
 
@@ -234,6 +263,7 @@ class MainLoopTests(unittest.TestCase):
         volume_monitor.update_volume.assert_called_once_with()
         volume_monitor.get_volume.assert_called_once_with()
         client.show.assert_called_once_with()
+        sleep.assert_called_once_with(1.0 / 60)
         self.assertEqual(
             update_effects.call_args_list,
             [

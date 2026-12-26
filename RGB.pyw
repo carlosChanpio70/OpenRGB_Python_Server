@@ -6,6 +6,7 @@ from openrgb.utils import DeviceType
 import time
 from addons.color import Color
 from addons.devices import Devices
+from addons.settings import Settings
 from addons.volume import VolumeMonitor 
 
 class NoDevicesFoundError(RuntimeError):
@@ -13,14 +14,13 @@ class NoDevicesFoundError(RuntimeError):
     pass
 
 color_2_percentage = 0.2
-gradient_min_steps = 4
-gradient_max_steps = 6
 
 class RGB():
-    def __init__(self):
+    def __init__(self, settings=None):
         self.client = None
         self.devices = None
         self.devices_by_id = {}
+        self.settings = settings if settings is not None else Settings()
 
     def startup(self):
         """
@@ -48,11 +48,15 @@ class RGB():
                         device_id = device.type
                         self.devices_by_id.setdefault(device_id, []).append(device)
                         for zone_index, zone in enumerate(device.zones):
-                            if "jrainbow" in zone.name.casefold():
+                            hue_correction = self.settings.get_hue_correction(
+                                getattr(device, "name", ""),
+                                getattr(zone, "name", ""),
+                            )
+                            if hue_correction:
                                 devices.set_color_correction(
                                     device,
                                     zone_index=zone_index,
-                                    hue_correction=-30.0,
+                                    hue_correction=hue_correction,
                                     color_index=2,
                                 )
                     return client,devices
@@ -61,6 +65,7 @@ class RGB():
                 time.sleep(1)
 
     def update_effects(self, device, devices, volume_level, device_id) -> None:
+        gradient_min_steps, gradient_max_steps = self.settings.gradient_steps
         devices.set_gradient(device, gradient_min_steps, gradient_max_steps)
 
         if device_id == DeviceType.MOTHERBOARD:
@@ -72,9 +77,6 @@ class RGB():
     def main(self):
         self.color_selector()
         client, devices = self.startup()
-
-        fps = 24
-        frame_time = 1.0 / fps
 
         while True:
             try:
@@ -88,7 +90,7 @@ class RGB():
                 client.show()
 
                 elapsed = time.perf_counter() - start
-                sleep_time = frame_time - elapsed
+                sleep_time = 1.0 / self.settings.fps - elapsed
                 
                 if sleep_time > 0:
                     time.sleep(sleep_time)
@@ -116,5 +118,5 @@ class RGB():
 if __name__ == "__main__":
     volume = VolumeMonitor()
     volume.start()
-    rgb = RGB()
+    rgb = RGB(Settings.load())
     rgb.main()
