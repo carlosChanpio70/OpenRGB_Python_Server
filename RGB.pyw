@@ -2,6 +2,7 @@ import datetime
 import traceback
 
 from openrgb import OpenRGBClient
+from openrgb.utils import DeviceType
 import time
 from addons.color import Color
 from addons.devices import Devices
@@ -14,12 +15,12 @@ class NoDevicesFoundError(RuntimeError):
 color_2_percentage = 0.2
 gradient_min_steps = 4
 gradient_max_steps = 6
-names = ["Corsair Vengeance RGB Pro", "MSI MPG B550 GAMING PLUS (MS-7C56)"]
 
 class RGB():
     def __init__(self):
         self.client = None
         self.devices = None
+        self.devices_by_id = {}
 
     def startup(self):
         """
@@ -37,27 +38,34 @@ class RGB():
                     # errors
                     raise NoDevicesFoundError("no devices found")
                 else:
+                    self.devices_by_id = {}
                     for device in client.devices:
                         device.set_mode(0)
                         color1 = colors[0].get_color()
                         color2 = colors[1].get_color()
 
                         devices.add_device(device, color1, color2, color_2_percentage)
-                        if device.name == names[1]:
-                            devices.set_color_correction(device,zone_name="JRAINBOW2",hue_correction=-10.0,color_index=2)
-                        else:
-                            devices.set_color_correction(device,zone_index=0)
+                        device_id = device.type
+                        self.devices_by_id.setdefault(device_id, []).append(device)
+                        for zone_index, zone in enumerate(device.zones):
+                            if "jrainbow" in zone.name.casefold():
+                                devices.set_color_correction(
+                                    device,
+                                    zone_index=zone_index,
+                                    hue_correction=-30.0,
+                                    color_index=2,
+                                )
                     return client,devices
             except Exception:
                 traceback.print_exc()
                 time.sleep(1)
 
-    def update_effects(self,device, devices, volume_level) -> None:
+    def update_effects(self, device, devices, volume_level, device_id) -> None:
         devices.set_gradient(device, gradient_min_steps, gradient_max_steps)
 
-        if device.name == names[1]:
+        if device_id == DeviceType.MOTHERBOARD:
             devices.set_color_final(device, colors[0].get_color(), 0)
-        if names[0].casefold() in device.name.casefold():
+        if device_id == DeviceType.DRAM:
             devices.set_volume(device, volume_level)
         devices.apply_final_layer(device)
 
@@ -74,8 +82,9 @@ class RGB():
                 volume.update_volume()
                 volume_level = volume.get_volume()
 
-                for device in devices.get_device():
-                    self.update_effects(device, devices, volume_level)
+                for device_id, grouped_devices in self.devices_by_id.items():
+                    for device in grouped_devices:
+                        self.update_effects(device, devices, volume_level, device_id)
                 client.show()
 
                 elapsed = time.perf_counter() - start

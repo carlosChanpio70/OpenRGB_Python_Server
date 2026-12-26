@@ -23,17 +23,20 @@ Once started, it detects the available RGB devices, initializes their lighting m
 
 The lighting system uses multiple layers to generate its effects. These layers are combined to produce animated gradients and additional effects, such as the audio-reactive volume indicator.
 
-### Current Device-Specific Effects
+### Device-Type Effects
 
-The current implementation includes custom behavior for the following hardware:
+Devices are grouped automatically using their OpenRGB device type:
 
-| Device | Effect |
-|---|---|
-| Corsair Vengeance RGB Pro | Audio-reactive lighting that represents the current system audio volume. |
-| MSI MPG B550 GAMING PLUS | Custom color handling, including color correction for the `JRAINBOW2` zone. |
-| Other detected devices | Animated gradients using the active color palette. |
+| Device ID | OpenRGB type | Effect |
+|---|---|---|
+| `DRAM` | `DRAM` | Audio-reactive lighting that represents the current system audio volume. |
+| `MOTHERBOARD` | `MOTHERBOARD` | Applies a custom color to the first LED. |
+| Other detected devices | Other device types | Animated gradients using the active color palette. |
 
-The device-specific behavior is currently configured directly in the source code, so device names and LED zones may need to be adjusted when using different hardware.
+All devices OpenRGB reports as DRAM or motherboard are automatically assigned to
+the corresponding ID, so multiple devices of either type are supported.
+The yellow hue compensation is applied only to zones whose names contain
+`JRAINBOW`.
 
 ### Color Schemes
 
@@ -115,7 +118,7 @@ Some settings are currently hardcoded in the source code.
 
 The main configuration options are located in `RGB.pyw`:
 
-- `names`: Device names used to identify hardware requiring custom behavior.
+- `DeviceType.DRAM` and `DeviceType.MOTHERBOARD`: OpenRGB device type IDs used to select device-specific effects.
 - `color_2_percentage`: Probability of using the secondary color when generating LED patterns.
 - `gradient_min_steps` and `gradient_max_steps`: Control the duration of individual color transitions.
 - `fps`: Controls the lighting update frequency.
