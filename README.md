@@ -167,4 +167,5 @@ See `requirements.txt` for the complete dependency list and pinned versions.
 
 ## License
 
-No license has currently been specified for this repository.
+This project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
