@@ -1,10 +1,9 @@
-import datetime
 import traceback
 
 from openrgb import OpenRGBClient
 from openrgb.utils import DeviceType
 import time
-from addons.color import Color
+from addons.color_scheme import ColorScheme
 from addons.devices import Devices
 from addons.settings import Settings
 from addons.volume import VolumeMonitor 
@@ -21,6 +20,7 @@ class RGB():
         self.devices = None
         self.devices_by_id = {}
         self.settings = settings if settings is not None else Settings()
+        self.color_scheme = ColorScheme(self.settings)
 
     def startup(self):
         """
@@ -39,10 +39,9 @@ class RGB():
                     raise NoDevicesFoundError("no devices found")
                 else:
                     self.devices_by_id = {}
+                    color1, color2 = self.color_scheme.get_palette()
                     for device in client.devices:
                         device.set_mode(0)
-                        color1 = colors[0].get_color()
-                        color2 = colors[1].get_color()
 
                         devices.add_device(device, color1, color2, color_2_percentage)
                         device_id = device.type
@@ -69,13 +68,12 @@ class RGB():
         devices.set_gradient(device, gradient_min_steps, gradient_max_steps)
 
         if device_id == DeviceType.MOTHERBOARD:
-            devices.set_color_final(device, colors[0].get_color(), 0)
+            devices.set_color_final(device, self.color_scheme.get_palette()[0], 0)
         if device_id == DeviceType.DRAM:
             devices.set_volume(device, volume_level)
         devices.apply_final_layer(device)
 
     def main(self):
-        self.color_selector()
         client, devices = self.startup()
 
         while True:
@@ -97,23 +95,6 @@ class RGB():
             except Exception:
                 traceback.print_exc()
                 client, devices = self.startup()
-
-    def color_selector(self):
-        purple = Color()
-        purple.set_hex("#5200b0")
-        white = Color()
-        white.set_hex("#ffffff")
-        yellow = Color()
-        yellow.set_hex("#ffff00")
-        red = Color()
-        red.set_hex("#ff0000")
-        
-        today = datetime.date.today()
-        global colors
-        if today.month in (11, 12):
-            colors = [red, yellow]
-        else:
-            colors = [purple, white]
 
 if __name__ == "__main__":
     volume = VolumeMonitor()

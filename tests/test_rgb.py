@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+from datetime import date
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,38 +14,103 @@ rgb = importlib.util.module_from_spec(SPEC)
 LOADER.exec_module(rgb)
 
 
-class ColorSelectorTests(unittest.TestCase):
-    def test_november_29_does_not_construct_invalid_february_date(self):
-        today = SimpleNamespace(year=2026, month=11, day=29)
+class ColorSchemeTests(unittest.TestCase):
+    def test_combined_schedule_applies_halloween_and_christmas_palettes(self):
+        scheme = rgb.ColorScheme(rgb.Settings())
 
-        with patch.object(
-            rgb.datetime,
-            "date",
-            SimpleNamespace(today=lambda: today),
-        ):
-            rgb.RGB().color_selector()
-
-        colors = [color.get_color() for color in rgb.colors]
+        halloween = scheme.get_palette(today=date(2026, 10, 31))
+        christmas = scheme.get_palette(today=date(2026, 12, 25))
         self.assertEqual(
-            [(color.red, color.green, color.blue) for color in colors],
-            [(255, 0, 0), (255, 255, 0)],
+            [(color.red, color.green, color.blue) for color in halloween],
+            [(255, 117, 24), (106, 13, 173)],
+        )
+        self.assertEqual(
+            [(color.red, color.green, color.blue) for color in christmas],
+            [(255, 0, 0), (0, 128, 0)],
         )
 
-    def test_january_31_keeps_regular_colors(self):
-        today = SimpleNamespace(year=2026, month=1, day=31)
+    def test_custom_schedule_and_default_palette_are_used(self):
+        settings = rgb.Settings(
+            default_palette=("#123456", "#abcdef"),
+            active_yearly_schedules=["Custom"],
+            custom_yearly_schedules={
+                "Custom": [
+                    {
+                        "name": "Custom period",
+                        "start_date": "01-01",
+                        "end_date": "01-31",
+                        "palette": ["#000000", "#ffffff"],
+                    }
+                ]
+            },
+        )
+        scheme = rgb.ColorScheme(settings)
+        january = scheme.get_palette(today=date(2026, 1, 31))
+        february = scheme.get_palette(today=date(2026, 2, 1))
 
-        with patch.object(
-            rgb.datetime,
-            "date",
-            SimpleNamespace(today=lambda: today),
-        ):
-            rgb.RGB().color_selector()
-
-        colors = [color.get_color() for color in rgb.colors]
         self.assertEqual(
-            [(color.red, color.green, color.blue) for color in colors],
+            [(color.red, color.green, color.blue) for color in january],
+            [(0, 0, 0), (255, 255, 255)],
+        )
+        self.assertEqual(
+            [(color.red, color.green, color.blue) for color in february],
+            [(18, 52, 86), (171, 205, 239)],
+        )
+
+    def test_season_schedule_wraps_across_new_year(self):
+        settings = rgb.Settings(active_yearly_schedules=["Seasons"])
+        scheme = rgb.ColorScheme(settings)
+
+        december = scheme.get_palette(
+            today=date(2026, 12, 20),
+            timezone_name="E. South America Standard Time",
+        )
+        january = scheme.get_palette(
+            today=date(2027, 1, 10),
+            timezone_name="E. South America Standard Time",
+        )
+        northern_december = scheme.get_palette(
+            today=date(2026, 12, 20),
+            timezone_name="Pacific Standard Time",
+        )
+        self.assertEqual(
+            [(color.red, color.green, color.blue) for color in december],
+            [(255, 209, 102), (6, 214, 160)],
+        )
+        self.assertEqual(
+            [(color.red, color.green, color.blue) for color in january],
+            [(255, 209, 102), (6, 214, 160)],
+        )
+        self.assertEqual(
+            [(color.red, color.green, color.blue) for color in northern_december],
+            [(232, 241, 242), (142, 202, 230)],
+        )
+
+    def test_priority_falls_through_to_seasons_or_default_palette(self):
+        scheme = rgb.ColorScheme(rgb.Settings())
+
+        self.assertEqual(set(scheme.available_schedules), {"Seasons", "Holidays"})
+        july = scheme.get_palette(
+            today=date(2026, 7, 15),
+            timezone_name="E. South America Standard Time",
+        )
+        self.assertEqual(
+            [(color.red, color.green, color.blue) for color in july],
+            [(232, 241, 242), (142, 202, 230)],
+        )
+
+        scheme.select_schedules(("Holidays",))
+        self.assertEqual(scheme.settings.active_yearly_schedules, ["Holidays"])
+        fallback = scheme.get_palette(
+            today=date(2026, 7, 15),
+            timezone_name="E. South America Standard Time",
+        )
+        self.assertEqual(
+            [(color.red, color.green, color.blue) for color in fallback],
             [(82, 0, 176), (255, 255, 255)],
         )
+        with self.assertRaises(ValueError):
+            scheme.select_schedules(("Missing",))
 
 
 class DeviceGroupingTests(unittest.TestCase):
@@ -55,7 +121,7 @@ class DeviceGroupingTests(unittest.TestCase):
                 name="RAM model A",
                 set_mode=Mock(),
                 zones=[
-                    SimpleNamespace(name="JRAINBOW1"),
+                    SimpleNamespace(name="Zone A"),
                     SimpleNamespace(name="ARGB"),
                 ],
             ),
@@ -72,7 +138,7 @@ class DeviceGroupingTests(unittest.TestCase):
             set_mode=Mock(),
             zones=[
                 SimpleNamespace(name="ARGB"),
-                SimpleNamespace(name="JRAINBOW2"),
+                SimpleNamespace(name="Zone B"),
             ],
         )
         other_device = SimpleNamespace(
@@ -83,14 +149,12 @@ class DeviceGroupingTests(unittest.TestCase):
         )
         client = SimpleNamespace(devices=ram_devices + [motherboard, other_device])
         managed_devices = Mock()
-        colors = [
-            SimpleNamespace(get_color=Mock(return_value="primary")),
-            SimpleNamespace(get_color=Mock(return_value="secondary")),
-        ]
+        color_scheme = Mock()
+        color_scheme.get_palette.return_value = ("primary", "secondary")
 
-        with patch.object(rgb, "OpenRGBClient", return_value=client), \
-                patch.object(rgb, "Devices", return_value=managed_devices), \
-                patch.object(rgb, "colors", colors, create=True):
+        with patch.object(rgb, "ColorScheme", return_value=color_scheme), \
+                patch.object(rgb, "OpenRGBClient", return_value=client), \
+                patch.object(rgb, "Devices", return_value=managed_devices):
             controller = rgb.RGB()
             returned_client, returned_devices = controller.startup()
 
@@ -110,23 +174,7 @@ class DeviceGroupingTests(unittest.TestCase):
                 for device in ram_devices + [motherboard, other_device]
             ],
         )
-        self.assertEqual(
-            managed_devices.set_color_correction.call_args_list,
-            [
-                call(
-                    ram_devices[0],
-                    zone_index=0,
-                    hue_correction=-30.0,
-                    color_index=2,
-                ),
-                call(
-                    motherboard,
-                    zone_index=1,
-                    hue_correction=-30.0,
-                    color_index=2,
-                ),
-            ],
-        )
+        managed_devices.set_color_correction.assert_not_called()
 
     def test_startup_retries_connection_errors_and_empty_device_lists(self):
         device = SimpleNamespace(
@@ -137,10 +185,8 @@ class DeviceGroupingTests(unittest.TestCase):
         unavailable_client = SimpleNamespace(devices=[])
         ready_client = SimpleNamespace(devices=[device])
         managed_devices = Mock()
-        colors = [
-            SimpleNamespace(get_color=Mock(return_value="primary")),
-            SimpleNamespace(get_color=Mock(return_value="secondary")),
-        ]
+        color_scheme = Mock()
+        color_scheme.get_palette.return_value = ("primary", "secondary")
 
         with patch.object(
             rgb,
@@ -151,9 +197,9 @@ class DeviceGroupingTests(unittest.TestCase):
                 ready_client,
             ],
         ), patch.object(
-            rgb, "Devices", return_value=managed_devices
+            rgb, "ColorScheme", return_value=color_scheme
         ), patch.object(
-            rgb, "colors", colors, create=True
+            rgb, "Devices", return_value=managed_devices
         ), patch.object(
             rgb.time, "sleep"
         ) as sleep, patch.object(
@@ -178,18 +224,15 @@ class DeviceGroupingTests(unittest.TestCase):
         ram = SimpleNamespace()
         motherboard = SimpleNamespace()
         other_device = SimpleNamespace()
-        colors = [SimpleNamespace(get_color=Mock(return_value="primary"))]
-
-        with patch.object(rgb, "colors", colors, create=True):
-            controller.update_effects(
-                ram, managed_devices, 0.5, rgb.DeviceType.DRAM
-            )
-            controller.update_effects(
-                motherboard, managed_devices, 0.0, rgb.DeviceType.MOTHERBOARD
-            )
-            controller.update_effects(
-                other_device, managed_devices, 0.0, rgb.DeviceType.GPU
-            )
+        controller.color_scheme = Mock()
+        controller.color_scheme.get_palette.return_value = ("primary", "secondary")
+        controller.update_effects(ram, managed_devices, 0.5, rgb.DeviceType.DRAM)
+        controller.update_effects(
+            motherboard, managed_devices, 0.0, rgb.DeviceType.MOTHERBOARD
+        )
+        controller.update_effects(
+            other_device, managed_devices, 0.0, rgb.DeviceType.GPU
+        )
 
         managed_devices.set_volume.assert_called_once_with(ram, 0.5)
         managed_devices.set_gradient.assert_called_with(ram, 5, 7)
@@ -208,15 +251,13 @@ class DeviceGroupingTests(unittest.TestCase):
         )
         client = SimpleNamespace(devices=[device])
         managed_devices = Mock()
-        colors = [
-            SimpleNamespace(get_color=Mock(return_value="primary")),
-            SimpleNamespace(get_color=Mock(return_value="secondary")),
-        ]
-        controller = rgb.RGB(rgb.Settings(global_hue_correction=45.0))
+        color_scheme = Mock()
+        color_scheme.get_palette.return_value = ("primary", "secondary")
 
-        with patch.object(rgb, "OpenRGBClient", return_value=client), \
-                patch.object(rgb, "Devices", return_value=managed_devices), \
-                patch.object(rgb, "colors", colors, create=True):
+        with patch.object(rgb, "ColorScheme", return_value=color_scheme), \
+                patch.object(rgb, "OpenRGBClient", return_value=client), \
+                patch.object(rgb, "Devices", return_value=managed_devices):
+            controller = rgb.RGB(rgb.Settings(global_hue_correction=45.0))
             controller.startup()
 
         self.assertEqual(
@@ -245,8 +286,6 @@ class MainLoopTests(unittest.TestCase):
         with patch.object(
             controller, "startup", return_value=(client, managed_devices)
         ) as startup, patch.object(
-            controller, "color_selector"
-        ) as color_selector, patch.object(
             controller, "update_effects"
         ) as update_effects, patch.object(
             rgb, "volume", volume_monitor, create=True
@@ -259,7 +298,6 @@ class MainLoopTests(unittest.TestCase):
                 controller.main()
 
         startup.assert_called_once_with()
-        color_selector.assert_called_once_with()
         volume_monitor.update_volume.assert_called_once_with()
         volume_monitor.get_volume.assert_called_once_with()
         client.show.assert_called_once_with()

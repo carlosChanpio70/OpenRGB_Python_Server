@@ -9,7 +9,7 @@ Despite the repository name, this project does not implement its own network or 
 ## Features
 
 - **Animated RGB effects:** Generates smooth, randomized color transitions across device LEDs.
-- **Seasonal color schemes:** Automatically switches between purple and white for most of the year and red and yellow during November and December.
+- **Configurable color schemes:** Supports a default palette and month-specific palette overrides.
 - **Audio-reactive lighting:** Uses Windows audio peak levels to create a volume indicator using RGB LEDs.
 - **Device-specific customization:** Supports custom color corrections and effects for particular devices and LED zones.
 - **Automatic device detection:** Connects to OpenRGB and initializes the detected RGB devices.
@@ -38,14 +38,18 @@ the corresponding ID, so multiple devices of either type are supported.
 
 ### Color Schemes
 
-The application automatically selects its color palette based on the current month:
+The `ColorScheme` addon combines two read-only prebuilt yearly schedules:
 
-| Period | Primary color | Secondary color |
-|---|---|---|
-| January – October | Purple | White |
-| November – December | Red | Yellow |
+- `Seasons`: palettes for the local hemisphere's seasons. The hemisphere is
+  inferred from the operating system's time-zone name; unrecognized names
+  default to the northern hemisphere.
+- `Holidays`: orange and purple for Halloween (October 25–31), and red and green
+  for Christmas (December 1–26).
 
-The colors are used to generate randomized LED patterns and animated gradients.
+Yearly schedules use inclusive month/day ranges, including ranges that cross
+New Year's Day. The default priority is Holidays, then Seasons, so seasonal
+colors fill dates that have no holiday entry. Custom schedules remain editable;
+the prebuilt schedules are not included in the editable settings.
 
 ### Audio Visualization
 
@@ -120,18 +124,28 @@ directly or later by a GUI; no GUI is included yet.
   number of frames per transition is `fps // updates_per_second`; each LED
   receives a randomized duration from one frame below to one frame above that
   value (with a minimum of one frame).
-- `global_hue_correction` applies hue rotation in degrees to all device zones
-  when set to a number. Device- and zone-specific values override it.
+- `global_hue_correction` applies hue rotation in degrees to all device zones.
+  Device- and zone-specific values override it.
 - `device_hue_corrections` maps device names to hue corrections.
 - `zone_hue_corrections` maps device names to zone-name/correction objects.
-- `jrainbow_hue_correction` preserves the existing default behavior when no
-  global, device, or zone correction is configured: zones containing
-  `JRAINBOW` receive this correction.
+- `active_yearly_schedules` lists prebuilt or custom schedule names in priority
+  order. The first
+  schedule with a matching date wins; a schedule with no match falls through to
+  the next one. The default order is `["Holidays", "Seasons"]`.
+- `custom_yearly_schedules` contains user-editable schedules. Each schedule is a
+  list of entries with a `name`, inclusive `start_date` and `end_date` in
+  `MM-DD` format, and a two-color hex `palette`. Later matching entries within
+  a schedule override earlier ones.
+- `default_palette` supplies the colors when no schedule entry matches.
+
+To add a custom schedule, add a named entry to `custom_yearly_schedules` and
+place its key in `active_yearly_schedules` at the desired priority. If no active
+schedule has a matching date, `default_palette` is used so a palette is always
+available.
 
 Hue corrections continue to apply to the secondary palette color, matching the
-existing correction behavior. Setting `global_hue_correction` to `0` disables
-the default JRAINBOW-specific correction and leaves all zones unshifted unless
-overridden.
+existing correction behavior. The default hue correction is `0` for all devices
+and zones unless overridden.
 
 ## Project Structure
 
@@ -144,14 +158,16 @@ OpenRGB_Python_Server/
 │
 ├── addons/
 │   ├── color.py         # Color management and color correction
+│   ├── color_scheme.py  # Configurable yearly schedules and color palettes
 │   ├── devices.py       # Device management and LED effect layers
 │   ├── effects.py       # Gradient, random color and volume effects
 │   └── volume.py        # Windows system audio monitoring
 │
 └── tests/
-    ├── test_rgb.py      # Tests for the main RGB controller
+    ├── test_rgb.py      # Tests for the controller and color schemes
     ├── test_devices.py  # Tests for device and color correction logic
-    └── test_effects.py  # Tests for lighting effects
+    ├── test_effects.py  # Tests for lighting effects
+    └── test_settings.py # Tests for settings validation and persistence
 ```
 
 ## Running Tests
