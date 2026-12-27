@@ -234,13 +234,27 @@ class DeviceGroupingTests(unittest.TestCase):
             other_device, managed_devices, 0.0, rgb.DeviceType.GPU
         )
 
-        managed_devices.set_volume.assert_called_once_with(ram, 0.5)
-        managed_devices.set_gradient.assert_called_with(ram, 5, 7)
-        managed_devices.set_color_final.assert_called_once_with(
-            motherboard, "primary", 0
+        self.assertEqual(managed_devices.effect_manager.run_effects.call_count, 3)
+        managed_devices.effect_manager.run_effects.assert_any_call(
+            ram,
+            {
+                "gradient_min_steps": 5,
+                "gradient_max_steps": 7,
+                "volume_level": 0.5,
+                "primary_color": "primary",
+                "final_position": None,
+            },
         )
-        self.assertEqual(managed_devices.set_gradient.call_count, 3)
-        self.assertEqual(managed_devices.apply_final_layer.call_count, 3)
+        managed_devices.effect_manager.run_effects.assert_any_call(
+            motherboard,
+            {
+                "gradient_min_steps": 5,
+                "gradient_max_steps": 7,
+                "volume_level": 0.0,
+                "primary_color": "primary",
+                "final_position": 0,
+            },
+        )
 
     def test_startup_applies_global_hue_correction_to_every_zone(self):
         device = SimpleNamespace(

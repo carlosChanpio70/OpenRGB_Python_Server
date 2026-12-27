@@ -9,6 +9,31 @@ from typing import Any, Dict, List, Tuple
 
 DEFAULT_SETTINGS_PATH = Path(__file__).resolve().parents[1] / "settings.json"
 PREBUILT_YEARLY_SCHEDULE_NAMES = ("Seasons", "Holidays")
+DEFAULT_DEVICE_EFFECTS = {
+    "DRAM": [
+        {"effect": "base_color", "zones": "all"},
+        {"effect": "random_colors", "zones": "all"},
+        {"effect": "gradient_blend", "zones": "all"},
+        {"effect": "volume", "zones": "all"},
+    ],
+    "MOTHERBOARD": [
+        {"effect": "base_color", "zones": "all"},
+        {"effect": "random_colors", "zones": "all"},
+        {"effect": "gradient_blend", "zones": "all"},
+    ],
+    "*": [
+        {"effect": "base_color", "zones": "all"},
+        {"effect": "random_colors", "zones": "all"},
+        {"effect": "gradient_blend", "zones": "all"},
+    ],
+}
+
+
+def _default_device_effects():
+    return {
+        device_name: [dict(effect) for effect in effects]
+        for device_name, effects in DEFAULT_DEVICE_EFFECTS.items()
+    }
 
 
 def _validated_correction(value, name: str) -> float:
@@ -57,6 +82,9 @@ class Settings:
     global_hue_correction: float = 0.0
     device_hue_corrections: Dict[str, float] = field(default_factory=dict)
     zone_hue_corrections: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    device_effects: Dict[str, List[Any]] = field(
+        default_factory=_default_device_effects
+    )
     default_palette: Tuple[str, str] = ("#5200b0", "#ffffff")
     active_yearly_schedules: List[str] = field(
         default_factory=lambda: ["Holidays", "Seasons"]
@@ -100,6 +128,9 @@ class Settings:
                 for zone_name, correction in zones.items()
             }
         self.zone_hue_corrections = zone_hue_corrections
+        if self.device_effects == {}:
+            self.device_effects = _default_device_effects()
+        self._validate_device_effects()
         self.default_palette = _validated_palette(
             self.default_palette, "default_palette"
         )
@@ -167,6 +198,47 @@ class Settings:
             raise ValueError(f"{label} must be a non-empty string")
         return name
 
+    def _validate_device_effects(self) -> None:
+        if not isinstance(self.device_effects, dict):
+            raise ValueError("device_effects must be an object")
+        validated = {}
+        for device_name, entries in self.device_effects.items():
+            device_name = self._validate_name(device_name, "device name")
+            if not isinstance(entries, list):
+                raise ValueError(
+                    f"device_effects[{device_name!r}] must be a list"
+                )
+            validated_entries = []
+            for index, entry in enumerate(entries):
+                label = f"device_effects[{device_name!r}][{index}]"
+                if isinstance(entry, str):
+                    entry = {"effect": entry}
+                if not isinstance(entry, dict):
+                    raise ValueError(f"{label} must be an effect name or object")
+                unknown = set(entry) - {"effect", "name", "zones", "enabled"}
+                if unknown:
+                    raise ValueError(
+                        f"{label} has unknown fields: " + ", ".join(sorted(unknown))
+                    )
+                effect_name = entry.get("effect", entry.get("name"))
+                if not isinstance(effect_name, str) or not effect_name:
+                    raise ValueError(f"{label}.effect must be a non-empty string")
+                zones = entry.get("zones")
+                if zones is not None and not isinstance(zones, (str, int, list, tuple)):
+                    raise ValueError(f"{label}.zones must be a zone name, index, or list")
+                if isinstance(zones, list):
+                    if any(not isinstance(zone, (str, int)) for zone in zones):
+                        raise ValueError(f"{label}.zones must contain names or indices")
+                if "enabled" in entry and not isinstance(entry["enabled"], bool):
+                    raise ValueError(f"{label}.enabled must be a boolean")
+                validated_entries.append({
+                    "effect": effect_name,
+                    "zones": zones,
+                    "enabled": entry.get("enabled", True),
+                })
+            validated[device_name] = validated_entries
+        self.device_effects = validated
+
     @property
     def gradient_steps(self) -> Tuple[int, int]:
         """Return step bounds derived from frame rate with a one-step variation."""
@@ -188,6 +260,7 @@ class Settings:
             "global_hue_correction": self.global_hue_correction,
             "device_hue_corrections": self.device_hue_corrections,
             "zone_hue_corrections": self.zone_hue_corrections,
+            "device_effects": self.device_effects,
             "default_palette": self.default_palette,
             "active_yearly_schedules": self.active_yearly_schedules,
             "custom_yearly_schedules": self.custom_yearly_schedules,

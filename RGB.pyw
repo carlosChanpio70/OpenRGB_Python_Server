@@ -31,7 +31,7 @@ class RGB():
             try:
                 client = OpenRGBClient()
                 
-                devices = Devices()
+                devices = Devices(settings=self.settings)
                 if not client.devices:                          # empty list is falsy
                     # no hardware detected yet; raise a specific exception so
                     # the outer loop can retry without swallowing unrelated
@@ -65,13 +65,17 @@ class RGB():
 
     def update_effects(self, device, devices, volume_level, device_id) -> None:
         gradient_min_steps, gradient_max_steps = self.settings.gradient_steps
-        devices.set_gradient(device, gradient_min_steps, gradient_max_steps)
-
-        if device_id == DeviceType.MOTHERBOARD:
-            devices.set_color_final(device, self.color_scheme.get_palette()[0], 0)
-        if device_id == DeviceType.DRAM:
-            devices.set_volume(device, volume_level)
-        devices.apply_final_layer(device)
+        primary_color = self.color_scheme.get_palette()[0]
+        devices.effect_manager.run_effects(
+            device,
+            {
+                "gradient_min_steps": gradient_min_steps,
+                "gradient_max_steps": gradient_max_steps,
+                "volume_level": volume_level,
+                "primary_color": primary_color,
+                "final_position": 0 if device_id == DeviceType.MOTHERBOARD else None,
+            },
+        )
 
     def main(self):
         client, devices = self.startup()

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from openrgb.utils import RGBColor
 
-from addons.effects import set_volume
+from addons.built_in_plugins.volume import set_volume
 
 
 class SetVolumeTests(unittest.TestCase):

@@ -1,0 +1,17 @@
+{
+  "fps": 24,
+  "updates_per_second": 4,
+  "global_hue_correction": 0.0,
+  "device_hue_corrections": {},
+  "zone_hue_corrections": {},
+  "device_effects": {},
+  "default_palette": [
+    "#5200b0",
+    "#ffffff"
+  ],
+  "active_yearly_schedules": [
+    "Holidays",
+    "Seasons"
+  ],
+  "custom_yearly_schedules": {}
+}

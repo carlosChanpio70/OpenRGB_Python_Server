@@ -1,0 +1,39 @@
+CONFIGURATION PROGRESS
+======================
+
+ALREADY COMPLETED
+-----------------
+
+1. Configurable lighting settings
+   - Frame rate (fps)
+   - Updates per second
+   - Global hue correction
+   - Device-specific hue corrections
+   - Zone-specific hue corrections
+   - Persistence through settings.json
+   - Validation and migration of legacy settings
+
+2. Configurable yearly color schemes
+   - Default two-color palette
+   - Prebuilt Seasons schedule
+   - Prebuilt Holidays schedule
+   - Custom yearly schedules
+   - Inclusive month/day date ranges
+   - Schedule priority and fallback behavior
+   - Hemisphere-aware seasonal palettes
+
+3. Configurable per-device effect pipelines
+   - Ordered effect lists for individual devices or device types
+   - Zone-name, zone-index, and all-zone targeting
+   - Enabled/disabled effect entries
+   - Shared run_effects orchestration
+   - Backward-compatible default device behavior
+
+NEXT WORK
+---------
+
+-1. Graphical settings configuration
+   - Provide a GUI for editing settings.json values
+   - Add controls for lighting update and hue settings
+   - Add controls for default palettes, yearly schedules, and device effects
+   - Preserve settings validation and existing JSON persistence behavior

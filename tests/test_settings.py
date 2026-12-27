@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from addons.settings import Settings
+from addons.settings import DEFAULT_DEVICE_EFFECTS, Settings
 
 
 class SettingsTests(unittest.TestCase):
@@ -97,6 +97,35 @@ class SettingsTests(unittest.TestCase):
                     ]
                 },
             )
+
+    def test_device_effect_configuration_is_validated(self):
+        settings = Settings(
+            device_effects={
+                "Keyboard": [
+                    {"effect": "gradient", "zones": ["Left"]},
+                    "volume",
+                    {"effect": "apply", "enabled": False},
+                ]
+            }
+        )
+        self.assertEqual(
+            settings.device_effects["Keyboard"][0]["zones"],
+            ["Left"],
+        )
+        with self.assertRaises(ValueError):
+            Settings(device_effects={"Keyboard": [{"effect": "gradient", "zones": [None]}]})
+
+    def test_default_effect_pipeline_is_configured_and_independent(self):
+        first = Settings()
+        second = Settings(device_effects={})
+
+        self.assertEqual(first.device_effects, second.device_effects)
+        self.assertEqual(
+            [entry["effect"] for entry in first.device_effects["DRAM"]],
+            [entry["effect"] for entry in DEFAULT_DEVICE_EFFECTS["DRAM"]],
+        )
+        first.device_effects["DRAM"].clear()
+        self.assertTrue(second.device_effects["DRAM"])
 
     def test_prebuilt_schedules_are_not_editable_configuration(self):
         settings = Settings()

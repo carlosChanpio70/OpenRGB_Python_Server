@@ -128,6 +128,17 @@ directly or later by a GUI; no GUI is included yet.
   Device- and zone-specific values override it.
 - `device_hue_corrections` maps device names to hue corrections.
 - `zone_hue_corrections` maps device names to zone-name/correction objects.
+- `device_effects` maps device names or OpenRGB device types to ordered effect
+  lists. Each entry can be an effect name or an object containing `effect`,
+  `zones`, and optional `enabled`. The four default pipeline effects are
+  `base_color`,
+  `random_colors`, `gradient_blend`, and `volume`. Zones can be names, indexes,
+  or `["all"]`/`"*"`; `"all"` is the default. The effect manager automatically
+  sends the shared output layer to the device after running configured effects.
+  Defaults use the first three effects for most devices and add `volume` for
+  DRAM devices. The previous names `gradient`, `set_gradient`, and
+  `set_volume` remain accepted as aliases. An empty `device_effects` object
+  uses these defaults.
 - `active_yearly_schedules` lists prebuilt or custom schedule names in priority
   order. The first
   schedule with a matching date wins; a schedule with no match falls through to
@@ -142,6 +153,53 @@ To add a custom schedule, add a named entry to `custom_yearly_schedules` and
 place its key in `active_yearly_schedules` at the desired priority. If no active
 schedule has a matching date, `default_palette` is used so a palette is always
 available.
+
+Example device effect configuration:
+
+```json
+"device_effects": {
+  "Keyboard": [
+    {"effect": "base_color", "zones": "all"},
+    {"effect": "random_colors", "zones": "Left"},
+    {"effect": "gradient_blend", "zones": ["Left", "Right"]}
+  ],
+  "DRAM": [
+    {"effect": "base_color", "zones": "all"},
+    {"effect": "random_colors", "zones": "all"},
+    {"effect": "gradient_blend", "zones": "all"},
+    {"effect": "volume", "zones": [0]}
+  ]
+}
+```
+
+### Custom Python Effects
+
+Put a `.py` effect in `addons/user_effects/` or a plugin in
+`addons/user_plugins/`. Each module defines `run(device)` and returns the
+device view it receives. The view exposes the usual device attributes, the
+configured `zones`, a `layers` mapping, and effect `context`. The effect
+manager loads built-in and user modules, selects pipelines by device name or
+OpenRGB device type, and runs each device's configured effects in list order.
+Only load scripts you trust, since Python effect files can execute arbitrary
+code.
+
+Declare layers in the same file with `LAYERS`. To create a shared per-device
+layer that other effects can reuse, declare it once with
+`{"share": "animation", "size": "leds", "initial": None}`. Another effect can
+request it with `{"reuse": "shared.animation"}`. A private per-device layer
+uses `{"size": "leds", "initial": None}`. The built-in effects and plugins use
+the same declarations; reusable gradient, random-color, and overlay helpers
+are provided by `addons/built_in_plugins/shared_effects.py`. The bundled
+`addons/user_effects/example_effect.py` demonstrates shared and private layers.
+
+Configure a custom effect or plugin by using its file name without `.py` as
+the effect name in `device_effects`, for example:
+
+```json
+"Keyboard": [
+  {"effect": "example_effect", "zones": ["Left", "Right"]}
+]
+```
 
 Hue corrections continue to apply to the secondary palette color, matching the
 existing correction behavior. The default hue correction is `0` for all devices
@@ -159,8 +217,12 @@ OpenRGB_Python_Server/
 ├── addons/
 │   ├── color.py         # Color management and color correction
 │   ├── color_scheme.py  # Configurable yearly schedules and color palettes
-│   ├── devices.py       # Device management and LED effect layers
-│   ├── effects.py       # Gradient, random color and volume effects
+│   ├── devices.py       # Device management and color correction
+│   ├── effect_manager.py # Loads and runs per-device effect pipelines
+│   ├── built_in_effects/ # Base color, random colors, and gradient blending
+│   ├── built_in_plugins/ # Volume and shared effect helpers
+│   ├── user_effects/    # User-provided effects
+│   ├── user_plugins/    # User-provided plugins
 │   └── volume.py        # Windows system audio monitoring
 │
 └── tests/
